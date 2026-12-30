@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace DrownedTalcum
 {
-    /// <summary>Анимация заглушки без клипов: затвор, магазин, левая рука при перезарядке.</summary>
+    /// <summary>Анимация пистолета без клипов: затвор, магазин, левая рука при перезарядке.</summary>
     public class PistolAnimator : MonoBehaviour
     {
         public Weapon weapon;
@@ -12,8 +12,8 @@ namespace DrownedTalcum
 
         public float slideTravel = 0.035f;
         public float slideReturn = 22f;
-        public Vector3 magazineDrop = new Vector3(0f, -0.22f, -0.05f);
-        public Vector3 handDrop = new Vector3(-0.05f, -0.2f, -0.06f);
+        public Vector3 magazineDrop = new Vector3(0f, -0.26f, -0.09f);
+        public Vector3 handDrop = new Vector3(-0.04f, -0.26f, -0.1f);
         public Vector3 reloadAngles = new Vector3(-12f, 0f, 14f);
 
         private Vector3 slideHome, magazineHome, handHome;

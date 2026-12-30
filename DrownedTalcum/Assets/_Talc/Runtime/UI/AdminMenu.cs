@@ -107,8 +107,8 @@ namespace DrownedTalcum
             Header(column, "РУКИ И КАМЕРА");
             AddDial(column, "Руки: вправо", -0.1f, 0.4f, () => a.hipPosition.x, v => a.hipPosition.x = v);
             AddDial(column, "Руки: вверх", -0.4f, 0.1f, () => a.hipPosition.y, v => a.hipPosition.y = v);
-            AddDial(column, "Руки: вперёд", 0.2f, 0.8f, () => a.hipPosition.z, v => a.hipPosition.z = v);
-            AddDial(column, "Отставание", 0f, 0.1f, () => a.swayAngle, v => a.swayAngle = v);
+            AddDial(column, "Руки: вперёд", 0.15f, 0.8f, () => a.hipPosition.z, v => a.hipPosition.z = v);
+            AddDial(column, "Качание", 0f, 3f, () => a.swayScale, v => a.swayScale = v);
             AddDial(column, "Шаг рук", 0f, 0.04f, () => a.bobAmount, v => a.bobAmount = v);
             AddDial(column, "Толчок назад", 0f, 0.15f, () => a.kickBack, v => a.kickBack = v);
             AddDial(column, "Угол обзора", 50f, 100f, () => a.baseFov, v => a.baseFov = v);

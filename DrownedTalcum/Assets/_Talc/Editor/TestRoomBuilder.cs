@@ -9,22 +9,30 @@ using UnityEngine.SceneManagement;
 namespace DrownedTalcum.EditorTools
 {
     /// <summary>
-    /// Меню «Тальк». Собирает из примитивов префабы и тестовую комнату в папку Generated.
+    /// Меню «Тальк». Собирает из моделей и текстур префабы и тестовую комнату в папку Generated.
     /// За пределами Generated ничего не пишет.
     /// </summary>
     public static class TestRoomBuilder
     {
-        private const string Root = "Assets/_Talc/Generated";
+        private const string Home = "Assets/_Talc";
+        private const string Root = Home + "/Generated";
         public const string ScenePath = Root + "/TalcTestRoom.unity";
-        private const string PlayerPath = Root + "/Prefabs/Player.prefab";
-        private const string HudPath = Root + "/Prefabs/HUD.prefab";
+        private const string ArmsModel = Home + "/Models/Arms.fbx";
+        private const string PropsModel = Home + "/Models/Props.fbx";
+        private const string PistolModel = Home + "/Local/X13.fbx";
+        private const string FallbackPistolModel = Home + "/Models/FallbackPistol.fbx";
 
-        private static readonly Color Snow = new Color(0.82f, 0.85f, 0.87f);
+        private static readonly Color Haze = new Color(0.66f, 0.7f, 0.74f);
+
+        // Точки пистолета в его координатах: метры, ствол по +Z.
+        private static readonly Vector3 MuzzlePoint = new Vector3(0f, 0.033f, 0.195f);
+        private static readonly Vector3 SightPoint = new Vector3(0f, 0.0535f, -0.015f);
 
         private class Kit
         {
-            public readonly Dictionary<Tint, Material> tints = new Dictionary<Tint, Material>();
-            public Material snow, concrete, crate, target, targetHead, boiler, stand, impact, flash, talc;
+            /// <summary>Ключ = имя материала внутри FBX.</summary>
+            public readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
+            public Material snow, hole, flash, spark;
             public WeaponData pistol;
             public ModifierData suppressor, longMagazine, talcPinch;
         }
@@ -37,29 +45,37 @@ namespace DrownedTalcum.EditorTools
                 EditorUtility.DisplayDialog("Тальк", "Сначала останови Play.", "Ок");
                 return;
             }
+            if (GraphicsSettings.currentRenderPipeline == null)
+            {
+                EditorUtility.DisplayDialog("Тальк", "Нужен рендер URP. Открой проект из репозитория drwnd.", "Ок");
+                return;
+            }
             if (File.Exists(ScenePath) && !EditorUtility.DisplayDialog("Тальк",
-                    "Комната уже собрана. Пересборка перезапишет префабы и сцену в папке Generated. " +
+                    "Комната уже собрана. Пересборка перезапишет материалы, префабы и сцену в папке Generated. " +
                     "Числа оружия и модификаторов останутся твоими.", "Пересобрать", "Отмена")) return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
-            foreach (string folder in new[] { "Materials", "Data", "Prefabs" })
+            foreach (string folder in new[] { "Materials", "Meshes", "Data", "Prefabs" })
                 Directory.CreateDirectory(Root + "/" + folder);
             AssetDatabase.Refresh();
 
             // Сцена создаётся первой: временные объекты не должны попасть в открытую сцену автора.
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             Kit kit = CreateKit();
-            GameObject player = SavePrefab(BuildPlayer(kit), PlayerPath);
-            GameObject hud = SavePrefab(BuildHud(), HudPath);
-            GameObject dummy = SavePrefab(BuildDummy(kit), Root + "/Prefabs/TargetDummy.prefab");
-            GameObject crate = SavePrefab(BuildAmmoCrate(kit), Root + "/Prefabs/AmmoCrate.prefab");
-            GameObject boiler = SavePrefab(BuildBoiler(kit), Root + "/Prefabs/Boiler.prefab");
-            GameObject stand = SavePrefab(BuildStand(kit), Root + "/Prefabs/ModifierStand.prefab");
+            GameObject player = SavePrefab(BuildPlayer(kit), "Player");
+            GameObject hud = SavePrefab(BuildHud(), "HUD");
+            GameObject target = SavePrefab(BuildTarget(kit), "Target");
+            GameObject crate = SavePrefab(BuildAmmoCrate(kit), "AmmoCrate");
+            GameObject boiler = SavePrefab(BuildBoiler(kit), "Boiler");
+            GameObject stand = SavePrefab(BuildStand(kit), "ModifierStand");
 
-            BuildRoom(kit, player, hud, dummy, crate, boiler, stand);
+            BuildRoom(kit, player, hud, target, crate, boiler, stand);
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
             Debug.Log("Тальк: комната собрана. Жми Play. F1 открывает админ-меню.");
+            if (!File.Exists(PistolModel))
+                Debug.LogWarning("Тальк: нет " + PistolModel + ", поставлен запасной пистолет. " +
+                                 "Положи туда X13.fbx и пересобери комнату.");
         }
 
         [MenuItem("Тальк/Открыть тестовую комнату", priority = 1)]
@@ -77,16 +93,6 @@ namespace DrownedTalcum.EditorTools
         {
             var kit = new Kit
             {
-                snow = Mat("Snow", Snow, 0.15f),
-                concrete = Mat("Concrete", new Color(0.42f, 0.43f, 0.43f), 0.1f),
-                crate = Mat("Crate", new Color(0.36f, 0.27f, 0.17f), 0.1f),
-                target = Mat("Target", new Color(0.55f, 0.5f, 0.42f), 0.1f),
-                targetHead = Mat("TargetHead", new Color(0.7f, 0.2f, 0.15f), 0.1f),
-                boiler = Mat("Boiler", new Color(0.5f, 0.22f, 0.1f), 0.3f, new Color(1.6f, 0.45f, 0.1f)),
-                stand = Mat("Stand", new Color(0.25f, 0.28f, 0.3f), 0.2f),
-                impact = Mat("Impact", new Color(0.05f, 0.05f, 0.05f), 0f),
-                flash = Mat("Flash", new Color(1f, 0.8f, 0.4f), 0f, new Color(6f, 3.5f, 1.2f)),
-                talc = Mat("Talc", new Color(0.92f, 0.93f, 0.9f), 0.05f, new Color(0.25f, 0.27f, 0.25f)),
                 pistol = Data<WeaponData>("Pistol", _ => { }),
                 suppressor = Data<ModifierData>("Suppressor", m =>
                 {
@@ -121,12 +127,26 @@ namespace DrownedTalcum.EditorTools
                     };
                 })
             };
-            kit.tints[Tint.Metal] = Mat("Metal", new Color(0.33f, 0.35f, 0.38f), 0.55f);
-            kit.tints[Tint.DarkMetal] = Mat("DarkMetal", new Color(0.1f, 0.11f, 0.12f), 0.45f);
-            kit.tints[Tint.Grip] = Mat("Grip", new Color(0.24f, 0.15f, 0.09f), 0.2f);
-            kit.tints[Tint.Skin] = Mat("Skin", new Color(0.72f, 0.52f, 0.42f), 0.25f);
-            kit.tints[Tint.Sleeve] = Mat("Sleeve", new Color(0.23f, 0.27f, 0.21f), 0.05f);
-            kit.tints[Tint.Glove] = Mat("Glove", new Color(0.15f, 0.13f, 0.12f), 0.15f);
+
+            // Тон умножается на текстуру. Имена совпадают с материалами внутри FBX.
+            kit.materials["Skin"] = Lit("Skin", "Skin", Color.white, 0f, 0.38f);
+            kit.materials["Cloth"] = Lit("Cloth", "Cloth", Color.white, 0f, 1f);
+            kit.materials["Steel"] = Lit("Steel", "GunMetal", new Color(0.36f, 0.37f, 0.4f), 0.55f, 0.75f);
+            kit.materials["Polymer"] = Lit("Polymer", "GunMetal", new Color(0.24f, 0.24f, 0.25f), 0f, 0.5f);
+            kit.materials["Grip"] = Lit("Grip", "Wood", new Color(1f, 0.9f, 0.8f), 0f, 1f);
+            kit.materials["Brass"] = Lit("Brass", "GunMetal", new Color(1f, 0.78f, 0.42f), 0.7f, 0.85f);
+            kit.materials["RustMetal"] = Lit("RustMetal", "RustMetal", Color.white, 0.25f, 0.9f);
+            kit.materials["Red"] = Lit("Red", "RustMetal", new Color(1f, 0.42f, 0.38f), 0.1f, 0.9f);
+            kit.materials["Wood"] = Lit("Wood", "Wood", Color.white, 0f, 1f);
+            kit.materials["Concrete"] = Lit("Concrete", "Concrete", Color.white, 0f, 1f);
+            kit.materials["Talc"] = Lit("Talc", "Snow", new Color(1f, 1f, 0.97f), 0f, 0.4f);
+            kit.materials["Hot"] = Lit("Hot", "RustMetal", Color.white, 0f, 0.2f);
+            kit.materials["Hot"].EnableKeyword("_EMISSION");
+            kit.materials["Hot"].SetColor("_EmissionColor", new Color(5f, 1.3f, 0.25f));
+            kit.snow = Lit("Snow", "Snow", new Color(0.93f, 0.94f, 0.95f), 0f, 0.8f);
+            kit.hole = Transparent("BulletHole", "BulletHole", Color.white, false);
+            kit.flash = Transparent("Flash", "Flash", new Color(4f, 3f, 1.8f, 1f), true);
+            kit.spark = Transparent("Spark", null, new Color(5f, 3f, 1.2f, 1f), true);
             return kit;
         }
 
@@ -142,34 +162,71 @@ namespace DrownedTalcum.EditorTools
             return asset;
         }
 
-        /// <summary>Шейдер берётся под текущий рендер. После перехода на URP достаточно пересобрать комнату.</summary>
-        private static Material Mat(string name, Color color, float smoothness, Color? emission = null)
+        private static Texture2D Tex(string name)
         {
-            bool scriptable = GraphicsSettings.currentRenderPipeline != null;
-            Shader shader = Shader.Find(scriptable ? "Universal Render Pipeline/Lit" : "Standard");
+            string path = Home + "/Textures/" + name + ".png";
+            return File.Exists(path) ? AssetDatabase.LoadAssetAtPath<Texture2D>(path) : null;
+        }
+
+        private static Material Asset(string name, string shaderName)
+        {
+            Shader shader = Shader.Find(shaderName);
+            if (shader == null) throw new System.InvalidOperationException("Не найден шейдер " + shaderName);
             string path = Root + "/Materials/" + name + ".mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (material != null && material.shader == shader) return material;
-
-            bool isNew = material == null;
-            if (isNew) material = new Material(shader);
-            else material.shader = shader;
-            material.SetColor(scriptable ? "_BaseColor" : "_Color", color);
-            material.SetFloat(scriptable ? "_Smoothness" : "_Glossiness", smoothness);
-            if (emission.HasValue)
+            if (material == null)
             {
-                material.EnableKeyword("_EMISSION");
-                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-                material.SetColor("_EmissionColor", emission.Value);
+                material = new Material(shader);
+                AssetDatabase.CreateAsset(material, path);
             }
-            if (isNew) AssetDatabase.CreateAsset(material, path);
-            else EditorUtility.SetDirty(material);
+            material.shader = shader;
+            EditorUtility.SetDirty(material);
             return material;
         }
 
-        private static GameObject SavePrefab(GameObject instance, string path)
+        /// <summary>PBR: цвет, нормаль (имя_N), гладкость в альфе цвета.</summary>
+        private static Material Lit(string name, string texture, Color tint, float metallic, float smoothness)
         {
-            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(instance, path);
+            Material material = Asset(name, "Universal Render Pipeline/Lit");
+            material.SetTexture("_BaseMap", Tex(texture));
+            material.SetColor("_BaseColor", tint);
+            material.SetFloat("_Metallic", metallic);
+            material.SetFloat("_Smoothness", smoothness);
+            Texture2D normal = Tex(texture + "_N");
+            if (normal != null)
+            {
+                material.SetTexture("_BumpMap", normal);
+                material.EnableKeyword("_NORMALMAP");
+            }
+            // У кожи в текстуре нет альфы, там гладкость задаёт число.
+            if (texture != "Skin")
+            {
+                material.SetFloat("_SmoothnessTextureChannel", 1f);
+                material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+            }
+            return material;
+        }
+
+        private static Material Transparent(string name, string texture, Color tint, bool additive)
+        {
+            Material material = Asset(name, "Universal Render Pipeline/Unlit");
+            if (texture != null) material.SetTexture("_BaseMap", Tex(texture));
+            material.SetColor("_BaseColor", tint);
+            material.SetFloat("_Surface", 1f);
+            material.SetFloat("_Blend", additive ? 2f : 0f);
+            material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            material.SetFloat("_ZWrite", 0f);
+            material.SetFloat("_Cull", additive ? (float)CullMode.Off : (float)CullMode.Back);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.renderQueue = (int)RenderQueue.Transparent;
+            return material;
+        }
+
+        private static GameObject SavePrefab(GameObject instance, string name)
+        {
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(instance, Root + "/Prefabs/" + name + ".prefab");
             Object.DestroyImmediate(instance);
             return prefab;
         }
@@ -184,55 +241,123 @@ namespace DrownedTalcum.EditorTools
             return go.transform;
         }
 
-        private static GameObject Primitive(PrimitiveType type, string name, Transform parent, Vector3 position,
-            Vector3 scale, Material material, bool collider)
+        /// <summary>Достаёт деталь из FBX и ставит наши материалы. Нет детали с таким именем: вернёт null.</summary>
+        private static GameObject Model(string file, string part, Transform parent, Kit kit, bool castShadow = true)
         {
-            GameObject go = GameObject.CreatePrimitive(type);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = position;
-            go.transform.localScale = scale;
-            var renderer = go.GetComponent<Renderer>();
-            renderer.sharedMaterial = material;
-            if (!collider)
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(file);
+            if (asset == null) throw new FileNotFoundException("Нет модели " + file);
+            foreach (MeshFilter filter in asset.GetComponentsInChildren<MeshFilter>(true))
             {
-                Object.DestroyImmediate(go.GetComponent<Collider>());
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                // Единственный объект в FBX Unity называет именем файла, поэтому смотрим и на имя меша.
+                if (!filter.name.EndsWith(part) && !filter.sharedMesh.name.EndsWith(part)) continue;
+                var go = new GameObject(part, typeof(MeshFilter), typeof(MeshRenderer));
+                go.transform.SetParent(parent, false);
+                Transform source = filter.transform;
+                go.transform.localPosition = asset.transform.InverseTransformPoint(source.position);
+                go.transform.localRotation = Quaternion.Inverse(asset.transform.rotation) * source.rotation;
+                go.transform.localScale = source.lossyScale;
+                go.GetComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+
+                Material[] materials = filter.GetComponent<MeshRenderer>().sharedMaterials;
+                for (int i = 0; i < materials.Length; i++) materials[i] = Match(materials[i], kit);
+                var renderer = go.GetComponent<MeshRenderer>();
+                renderer.sharedMaterials = materials;
+                renderer.shadowCastingMode = castShadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                return go;
             }
+            return null;
+        }
+
+        private static Material Match(Material imported, Kit kit)
+        {
+            string name = imported != null ? imported.name : "";
+            if (kit.materials.TryGetValue(name, out Material exact)) return exact;
+            foreach (KeyValuePair<string, Material> pair in kit.materials)
+                if (name.StartsWith(pair.Key)) return pair.Value;
+            Debug.LogWarning("Тальк: неизвестный материал в модели: " + name);
+            return kit.materials["Steel"];
+        }
+
+        private static GameObject Prop(string part, Transform parent, Kit kit)
+        {
+            GameObject go = Model(PropsModel, part, parent, kit);
+            if (go == null) throw new FileNotFoundException("В Props.fbx нет детали " + part);
             return go;
         }
 
-        private static GameObject Box(string name, Transform parent, Vector3 position, Vector3 scale, Material material)
+        private static void FitBox(GameObject go)
         {
-            return Primitive(PrimitiveType.Cube, name, parent, position, scale, material, true);
+            Bounds bounds = go.GetComponent<MeshFilter>().sharedMesh.bounds;
+            var box = go.AddComponent<BoxCollider>();
+            box.center = bounds.center;
+            box.size = bounds.size;
         }
 
-        private static void AddPart(Part part, Transform parent, Kit kit)
+        private static GameObject Quad(string name, Transform parent, float size, Material material)
         {
-            Material material = kit.tints[part.tint];
-            switch (part.shape)
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localScale = Vector3.one * size;
+            var renderer = go.GetComponent<Renderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            return go;
+        }
+
+        /// <summary>Коробка с развёрткой в метрах: текстура не тянется на длинных стенах.</summary>
+        private static GameObject Box(string name, Transform parent, Vector3 position, Vector3 size,
+            Material material, float metersPerTile)
+        {
+            var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer), typeof(BoxCollider));
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = position;
+            go.GetComponent<MeshFilter>().sharedMesh = BoxMesh(name, size, metersPerTile);
+            go.GetComponent<MeshRenderer>().sharedMaterial = material;
+            go.GetComponent<BoxCollider>().size = size;
+            return go;
+        }
+
+        private static Mesh BoxMesh(string name, Vector3 size, float metersPerTile)
+        {
+            var vertices = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var triangles = new List<int>();
+            Vector3[] normals = { Vector3.up, Vector3.down, Vector3.left, Vector3.right, Vector3.forward, Vector3.back };
+            foreach (Vector3 normal in normals)
             {
-                case Shape.Box:
-                    Primitive(PrimitiveType.Cube, part.name, parent, part.a, part.size, material, false)
-                        .transform.localRotation = Quaternion.Euler(part.b);
-                    break;
-                case Shape.Cylinder:
-                    // Высота цилиндра в Unity 2 метра при масштабе 1.
-                    Primitive(PrimitiveType.Cylinder, part.name, parent, part.a,
-                            new Vector3(part.size.x, part.size.y * 0.5f, part.size.z), material, false)
-                        .transform.localRotation = Quaternion.Euler(part.b);
-                    break;
-                case Shape.Limb:
-                    Transform limb = Node(part.name, parent);
-                    Vector3 axis = part.b - part.a;
-                    float width = part.size.x;
-                    Primitive(PrimitiveType.Cylinder, "Bone", limb, (part.a + part.b) * 0.5f,
-                            new Vector3(width, axis.magnitude * 0.5f, width), material, false)
-                        .transform.localRotation = Quaternion.FromToRotation(Vector3.up, axis);
-                    Primitive(PrimitiveType.Sphere, "Start", limb, part.a, Vector3.one * width, material, false);
-                    Primitive(PrimitiveType.Sphere, "End", limb, part.b, Vector3.one * width, material, false);
-                    break;
+                // u вправо, v вверх, если смотреть на грань снаружи.
+                Vector3 up = Mathf.Abs(normal.y) > 0.5f ? Vector3.forward : Vector3.up;
+                Vector3 right = Vector3.Cross(normal, up);
+                float width = Mathf.Abs(Vector3.Dot(right, size));
+                float height = Mathf.Abs(Vector3.Dot(up, size));
+                Vector3 center = Vector3.Scale(normal, size) * 0.5f;
+                int start = vertices.Count;
+                for (int i = 0; i < 4; i++)
+                {
+                    float x = i == 1 || i == 2 ? 0.5f : -0.5f;
+                    float y = i >= 2 ? 0.5f : -0.5f;
+                    vertices.Add(center + right * (x * width) + up * (y * height));
+                    uv.Add(new Vector2((x + 0.5f) * width, (y + 0.5f) * height) / metersPerTile);
+                }
+                triangles.AddRange(new[] { start, start + 2, start + 1, start, start + 3, start + 2 });
             }
+
+            string path = Root + "/Meshes/" + name + ".asset";
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            bool isNew = mesh == null;
+            if (isNew) mesh = new Mesh();
+            mesh.Clear();
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uv);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            if (isNew) AssetDatabase.CreateAsset(mesh, path);
+            else EditorUtility.SetDirty(mesh);
+            return mesh;
         }
 
         // ---------- Игрок ----------
@@ -261,15 +386,30 @@ namespace DrownedTalcum.EditorTools
             var camera = cameraNode.gameObject.AddComponent<Camera>();
             camera.nearClipPlane = 0.02f;
             camera.farClipPlane = 300f;
-            camera.fieldOfView = 70f;
             camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = Snow;
+            camera.backgroundColor = Haze;
             cameraNode.gameObject.AddComponent<AudioListener>();
+            EnablePostProcessing(cameraNode.gameObject);
 
             Transform arms = Node("Arms", cameraNode);
             var view = arms.gameObject.AddComponent<ViewModelMotion>();
             arms.localPosition = view.hipPosition;
-            Weapon weapon = BuildPistol(arms, kit, rig);
+            camera.fieldOfView = view.baseFov;
+
+            // Процедурная анимация рук из Dynamic_Fps: качание и наклон вслед за мышью.
+            Transform swayNode = Node("Sway", arms);
+            var sway = swayNode.gameObject.AddComponent<MotionController>();
+            sway.moveSway = true;
+            sway.maxMoveX = sway.maxMoveY = 0.02f;
+            sway.moveAmountX = sway.moveAmountY = 0.01f;
+            sway.inverseMoveX = sway.inverseMoveY = true;
+            sway.rotationAmountX = sway.rotationAmountY = sway.rotationAmountZ = 2f;
+            sway.maxYrotation = sway.maxZrotation = 7f;
+            // Ствол отстаёт от взгляда, а не обгоняет его.
+            sway.inverseRotationX = true;
+            sway.inverseRotationY = true;
+
+            Weapon weapon = BuildPistol(swayNode, kit, rig);
 
             motor.input = input;
             motor.modifiers = modifiers;
@@ -280,6 +420,7 @@ namespace DrownedTalcum.EditorTools
             view.motor = motor;
             view.weapon = weapon;
             view.viewCamera = camera;
+            view.sway = sway;
             rig.input = input;
             rig.motor = motor;
             rig.vitals = vitals;
@@ -291,9 +432,22 @@ namespace DrownedTalcum.EditorTools
             return root;
         }
 
-        private static Weapon BuildPistol(Transform arms, Kit kit, PlayerRig rig)
+        /// <summary>Включает постобработку URP на камере без жёсткой ссылки на сборку URP.</summary>
+        private static void EnablePostProcessing(GameObject camera)
         {
-            Transform root = Node("Pistol", arms);
+            System.Type type = System.Type.GetType(
+                "UnityEngine.Rendering.Universal.UniversalAdditionalCameraData, Unity.RenderPipelines.Universal.Runtime");
+            if (type == null) return;
+            var serialized = new SerializedObject(camera.AddComponent(type));
+            SerializedProperty property = serialized.FindProperty("m_RenderPostProcessing");
+            if (property == null) return;
+            property.boolValue = true;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static Weapon BuildPistol(Transform parent, Kit kit, PlayerRig rig)
+        {
+            Transform root = Node("Pistol", parent);
             var weapon = root.gameObject.AddComponent<Weapon>();
             var stack = root.gameObject.AddComponent<ModifierStack>();
             var animator = root.gameObject.AddComponent<PistolAnimator>();
@@ -301,45 +455,60 @@ namespace DrownedTalcum.EditorTools
             audio.playOnAwake = false;
             audio.spatialBlend = 0f;
 
-            var groups = new Dictionary<Group, Transform>
-            {
-                [Group.Frame] = Node("Frame", root),
-                [Group.Slide] = Node("Slide", root),
-                [Group.Magazine] = Node("Magazine", root),
-                [Group.RightHand] = Node("RightHand", root),
-                [Group.LeftHand] = Node("LeftHand", root),
-                [Group.Suppressor] = Node("Suppressor", root)
-            };
-            // Длинный магазин едет вместе с магазином при перезарядке.
-            groups[Group.LongMagazine] = Node("LongMagazine", groups[Group.Magazine]);
-            foreach (Part part in Blockout.Parts) AddPart(part, groups[part.group], kit);
+            string file = File.Exists(PistolModel) ? PistolModel : FallbackPistolModel;
+            Transform frame = Node("FrameNode", root);
+            Transform slide = Node("SlideNode", root);
+            Transform magazine = Node("MagazineNode", root);
+            Transform leftArm = Node("LeftArmNode", root);
+            GameObject frameModel = Model(file, "_Frame", frame, kit, false);
+            Model(file, "_Slide", slide, kit, false);
+            Model(file, "_Magazine", magazine, kit, false);
+            Model(ArmsModel, "ArmRight", root, kit, false);
+            Model(ArmsModel, "ArmLeft", leftArm, kit, false);
+            CheckAxes(frameModel);
 
-            Transform muzzle = Node("Muzzle", root, Blockout.Muzzle);
-            Transform flash = Node("Flash", muzzle);
-            Primitive(PrimitiveType.Cube, "FlashA", flash, Vector3.zero, new Vector3(0.09f, 0.012f, 0.05f), kit.flash, false);
-            Primitive(PrimitiveType.Cube, "FlashB", flash, Vector3.zero, new Vector3(0.012f, 0.09f, 0.05f), kit.flash, false);
+            Transform suppressor = Node("SuppressorNode", root, MuzzlePoint);
+            Model(PropsModel, "Suppressor", suppressor, kit, false);
+            Transform longMagazine = Node("LongMagazineNode", magazine);
+            Model(PropsModel, "LongMagazine", longMagazine, kit, false);
+
+            Transform flash = Node("Flash", root, MuzzlePoint + Vector3.forward * 0.03f);
+            Quad("Front", flash, 0.2f, kit.flash);
+            Quad("Side", flash, 0.17f, kit.flash).transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            Quad("Top", flash, 0.17f, kit.flash).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             var light = flash.gameObject.AddComponent<Light>();
             light.type = LightType.Point;
             light.color = new Color(1f, 0.7f, 0.35f);
-            light.range = 7f;
-            light.intensity = 3f;
+            light.range = 8f;
+            light.intensity = 6f;
 
             weapon.source = kit.pistol;
             weapon.player = rig;
             weapon.modifiers = stack;
-            weapon.sightPoint = Node("SightPoint", root, Blockout.Sight);
+            weapon.sightPoint = Node("SightPoint", root, SightPoint);
             weapon.muzzleFlash = flash.gameObject;
             weapon.audioSource = audio;
-            weapon.impactMaterial = kit.impact;
+            weapon.impactMaterial = kit.hole;
+            weapon.sparkMaterial = kit.spark;
 
             animator.weapon = weapon;
-            animator.slide = groups[Group.Slide];
-            animator.magazine = groups[Group.Magazine];
-            animator.leftHand = groups[Group.LeftHand];
+            animator.slide = slide;
+            animator.magazine = magazine;
+            animator.leftHand = leftArm;
 
-            AddWeaponPart(root, stack, kit.suppressor, groups[Group.Suppressor]);
-            AddWeaponPart(root, stack, kit.longMagazine, groups[Group.LongMagazine]);
+            AddWeaponPart(root, stack, kit.suppressor, suppressor);
+            AddWeaponPart(root, stack, kit.longMagazine, longMagazine);
             return weapon;
+        }
+
+        /// <summary>Страховка от чужих настроек импорта: ствол обязан смотреть по +Z, рукоять вниз.</summary>
+        private static void CheckAxes(GameObject frame)
+        {
+            Bounds bounds = frame.GetComponent<Renderer>().bounds;
+            Vector3 min = bounds.min - frame.transform.parent.position;
+            Vector3 max = bounds.max - frame.transform.parent.position;
+            bool good = max.z > 0.1f && max.z < 0.4f && min.y < -0.05f && max.z > -min.z;
+            if (!good) Debug.LogError("Тальк: пистолет импортирован не в тех осях или масштабе: " + min + " " + max);
         }
 
         private static void AddWeaponPart(Transform root, ModifierStack stack, ModifierData data, Transform visual)
@@ -353,13 +522,14 @@ namespace DrownedTalcum.EditorTools
 
         // ---------- Предметы ----------
 
-        private static GameObject BuildDummy(Kit kit)
+        private static GameObject BuildTarget(Kit kit)
         {
-            var root = new GameObject("TargetDummy");
+            var root = new GameObject("Target");
             Transform pivot = Node("Pivot", root.transform);
-            Box("Leg", pivot, new Vector3(0f, 0.4f, 0f), new Vector3(0.12f, 0.8f, 0.08f), kit.crate);
-            Box("Body", pivot, new Vector3(0f, 1.1f, 0f), new Vector3(0.5f, 0.65f, 0.12f), kit.target);
-            GameObject head = Box("Head", pivot, new Vector3(0f, 1.58f, 0f), new Vector3(0.24f, 0.28f, 0.14f), kit.targetHead);
+            Prop("TargetPost", pivot, kit).AddComponent<MeshCollider>();
+            FitBox(Prop("TargetBody", pivot, kit));
+            GameObject head = Prop("TargetHead", pivot, kit);
+            FitBox(head);
             head.AddComponent<HeadHitbox>();
             root.AddComponent<TargetDummy>().pivot = pivot;
             return root;
@@ -368,8 +538,7 @@ namespace DrownedTalcum.EditorTools
         private static GameObject BuildAmmoCrate(Kit kit)
         {
             var root = new GameObject("AmmoCrate");
-            Box("Case", root.transform, new Vector3(0f, 0.2f, 0f), new Vector3(0.7f, 0.4f, 0.45f), kit.crate);
-            Box("Lid", root.transform, new Vector3(0f, 0.42f, 0f), new Vector3(0.74f, 0.05f, 0.49f), kit.stand);
+            FitBox(Prop("AmmoCrate", root.transform, kit));
             root.AddComponent<AmmoCrate>();
             return root;
         }
@@ -377,18 +546,15 @@ namespace DrownedTalcum.EditorTools
         private static GameObject BuildBoiler(Kit kit)
         {
             var root = new GameObject("Boiler");
-            Box("Base", root.transform, new Vector3(0f, 0.15f, 0f), new Vector3(1.8f, 0.3f, 1.8f), kit.concrete);
-            Primitive(PrimitiveType.Cylinder, "Tank", root.transform, new Vector3(0f, 1.3f, 0f),
-                new Vector3(1.3f, 1f, 1.3f), kit.boiler, true);
-            Primitive(PrimitiveType.Cylinder, "Pipe", root.transform, new Vector3(0f, 3.3f, 0f),
-                new Vector3(0.35f, 1.2f, 0.35f), kit.concrete, true);
+            Prop("Boiler", root.transform, kit).AddComponent<MeshCollider>();
 
-            Transform glow = Node("Glow", root.transform, new Vector3(0f, 2f, 0f));
+            // Свет перед топкой: топка смотрит по +Z.
+            Transform glow = Node("Glow", root.transform, new Vector3(0f, 1f, 1.1f));
             var light = glow.gameObject.AddComponent<Light>();
             light.type = LightType.Point;
-            light.color = new Color(1f, 0.5f, 0.2f);
-            light.range = 9f;
-            light.intensity = 4f;
+            light.color = new Color(1f, 0.45f, 0.15f);
+            light.range = 7f;
+            light.intensity = 7f;
 
             Transform zone = Node("HeatZone", root.transform);
             var trigger = zone.gameObject.AddComponent<SphereCollider>();
@@ -401,88 +567,113 @@ namespace DrownedTalcum.EditorTools
         private static GameObject BuildStand(Kit kit)
         {
             var root = new GameObject("ModifierStand");
-            Box("Post", root.transform, new Vector3(0f, 0.5f, 0f), new Vector3(0.4f, 1f, 0.4f), kit.stand);
-            Node("Item", root.transform, new Vector3(0f, 1.15f, 0f));
+            FitBox(Prop("Barrel", root.transform, kit));
+            Node("Item", root.transform, new Vector3(0f, 0.87f, 0f));
             root.AddComponent<ModifierPickup>().data = kit.suppressor;
             return root;
         }
 
         // ---------- Комната ----------
 
-        private static void BuildRoom(Kit kit, GameObject player, GameObject hud, GameObject dummy,
+        private static void BuildRoom(Kit kit, GameObject player, GameObject hud, GameObject target,
             GameObject crate, GameObject boiler, GameObject stand)
         {
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.46f, 0.5f, 0.55f);
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.5f, 0.56f, 0.63f);
+            RenderSettings.ambientEquatorColor = new Color(0.4f, 0.43f, 0.46f);
+            RenderSettings.ambientGroundColor = new Color(0.34f, 0.35f, 0.36f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = Snow;
-            RenderSettings.fogDensity = 0.022f;
+            RenderSettings.fogColor = Haze;
+            RenderSettings.fogDensity = 0.03f;
+            // Без неба металлу нечего отражать, он выходит чёрным. Даём ему пасмурное отражение.
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = OvercastReflection();
 
             Transform world = new GameObject("World").transform;
             var sun = Node("Sun", world).gameObject.AddComponent<Light>();
             sun.type = LightType.Directional;
-            sun.color = new Color(0.95f, 0.96f, 1f);
-            sun.intensity = 0.9f;
+            sun.color = new Color(1f, 0.95f, 0.88f);
+            sun.intensity = 1.1f;
             sun.shadows = LightShadows.Soft;
-            sun.transform.rotation = Quaternion.Euler(42f, -35f, 0f);
+            sun.transform.rotation = Quaternion.Euler(34f, -40f, 0f);
 
-            Box("Floor", world, new Vector3(0f, -0.25f, 10f), new Vector3(24f, 0.5f, 40f), kit.snow);
-            Box("WallLeft", world, new Vector3(-12f, 1.75f, 10f), new Vector3(0.4f, 3.5f, 40f), kit.concrete);
-            Box("WallRight", world, new Vector3(12f, 1.75f, 10f), new Vector3(0.4f, 3.5f, 40f), kit.concrete);
-            Box("WallBack", world, new Vector3(0f, 1.75f, -10f), new Vector3(24f, 3.5f, 0.4f), kit.concrete);
-            Box("WallFront", world, new Vector3(0f, 1.75f, 30f), new Vector3(24f, 3.5f, 0.4f), kit.concrete);
+            Material concrete = kit.materials["Concrete"];
+            Material wood = kit.materials["Wood"];
+            Box("Floor", world, new Vector3(0f, -0.25f, 10f), new Vector3(24f, 0.5f, 40f), kit.snow, 4f);
+            Box("WallLeft", world, new Vector3(-12f, 2f, 10f), new Vector3(0.4f, 4f, 40f), concrete, 4f);
+            Box("WallRight", world, new Vector3(12f, 2f, 10f), new Vector3(0.4f, 4f, 40f), concrete, 4f);
+            Box("WallBack", world, new Vector3(0f, 2f, -10f), new Vector3(24f, 4f, 0.4f), concrete, 4f);
+            Box("WallFront", world, new Vector3(0f, 2f, 30f), new Vector3(24f, 4f, 0.4f), concrete, 4f);
 
             // Проверка движения: шаг, прыжок, присед.
-            Box("Step", world, new Vector3(7f, 0.15f, -3f), new Vector3(2f, 0.3f, 2f), kit.concrete);
-            Box("JumpBox", world, new Vector3(7f, 0.4f, 0f), new Vector3(2f, 0.8f, 2f), kit.crate);
-            Box("CrouchLeft", world, new Vector3(5.9f, 0.7f, 4f), new Vector3(0.3f, 1.4f, 2.5f), kit.concrete);
-            Box("CrouchRight", world, new Vector3(8.1f, 0.7f, 4f), new Vector3(0.3f, 1.4f, 2.5f), kit.concrete);
-            Box("CrouchRoof", world, new Vector3(7f, 1.5f, 4f), new Vector3(2.5f, 0.2f, 2.5f), kit.concrete);
+            Box("Step", world, new Vector3(7f, 0.15f, -3f), new Vector3(2f, 0.3f, 2f), concrete, 2f);
+            Box("JumpBox", world, new Vector3(7f, 0.4f, 0f), new Vector3(2f, 0.8f, 2f), wood, 1.2f);
+            Box("CrouchLeft", world, new Vector3(5.9f, 0.7f, 4f), new Vector3(0.3f, 1.4f, 2.5f), concrete, 2f);
+            Box("CrouchRight", world, new Vector3(8.1f, 0.7f, 4f), new Vector3(0.3f, 1.4f, 2.5f), concrete, 2f);
+            Box("CrouchRoof", world, new Vector3(7f, 1.5f, 4f), new Vector3(2.5f, 0.2f, 2.5f), wood, 1.2f);
 
             // Тир: 5, 10 и 20 метров от старта.
-            Place(dummy, world, new Vector3(-1.5f, 0f, 5f));
-            Place(dummy, world, new Vector3(1.5f, 0f, 10f));
-            Place(dummy, world, new Vector3(0f, 0f, 20f));
+            Place(target, world, new Vector3(-1.5f, 0f, 5f), 180f);
+            Place(target, world, new Vector3(1.5f, 0f, 10f), 180f);
+            Place(target, world, new Vector3(0f, 0f, 20f), 180f);
 
-            Place(crate, world, new Vector3(-2.5f, 0f, 1.5f));
-            Place(boiler, world, new Vector3(-8.5f, 0f, 9f));
+            Place(crate, world, new Vector3(-2.5f, 0f, 1.5f), 155f);
+            Place(boiler, world, new Vector3(-8.5f, 0f, 9f), 135f);
 
-            PlaceStand(stand, world, new Vector3(2f, 0f, 2f), kit.suppressor, item =>
-                Primitive(PrimitiveType.Cylinder, "Model", item, Vector3.zero, new Vector3(0.07f, 0.13f, 0.07f),
-                    kit.tints[Tint.DarkMetal], false).transform.localRotation = Quaternion.Euler(0f, 0f, 90f));
-            PlaceStand(stand, world, new Vector3(3f, 0f, 2f), kit.longMagazine, item =>
-                Primitive(PrimitiveType.Cube, "Model", item, Vector3.zero, new Vector3(0.05f, 0.24f, 0.08f),
-                    kit.tints[Tint.DarkMetal], false));
-            PlaceStand(stand, world, new Vector3(4f, 0f, 2f), kit.talcPinch, item =>
-                Primitive(PrimitiveType.Sphere, "Model", item, new Vector3(0f, -0.09f, 0f),
-                    new Vector3(0.28f, 0.12f, 0.28f), kit.talc, false));
+            PlaceStand(stand, world, new Vector3(2f, 0f, 2f), kit, kit.suppressor, "Suppressor", new Vector3(0f, 0.02f, -0.07f));
+            PlaceStand(stand, world, new Vector3(3f, 0f, 2f), kit, kit.longMagazine, "LongMagazine", new Vector3(0f, 0.175f, 0.05f));
+            PlaceStand(stand, world, new Vector3(4f, 0f, 2f), kit, kit.talcPinch, "TalcTin", Vector3.zero);
 
-            GameObject playerInstance = Place(player, null, Vector3.zero);
-            GameObject hudInstance = Place(hud, null, Vector3.zero);
-            var view = hudInstance.GetComponent<HudView>();
+            GameObject playerInstance = Place(player, null, Vector3.zero, 0f);
+            var view = ((GameObject)PrefabUtility.InstantiatePrefab(hud)).GetComponent<HudView>();
             view.player = playerInstance.GetComponent<PlayerRig>();
             PrefabUtility.RecordPrefabInstancePropertyModifications(view);
         }
 
-        private static GameObject Place(GameObject prefab, Transform parent, Vector3 position)
+        private static Cubemap OvercastReflection()
+        {
+            const int size = 64;
+            string path = Root + "/Materials/OvercastReflection.asset";
+            var cube = AssetDatabase.LoadAssetAtPath<Cubemap>(path);
+            bool isNew = cube == null;
+            if (isNew) cube = new Cubemap(size, TextureFormat.RGBAHalf, true);
+            for (int face = 0; face < 6; face++)
+            {
+                var pixels = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    // Верх светлый, низ снежный, у горизонта тёмная полоса стен.
+                    float side = 1f - (y + 0.5f) / size * 2f;
+                    float up = face == (int)CubemapFace.PositiveY ? 1f : face == (int)CubemapFace.NegativeY ? -1f : side * 0.7f;
+                    float value = up > 0f ? Mathf.Lerp(0.3f, 1.05f, up) : Mathf.Lerp(0.3f, 0.6f, -up);
+                    for (int x = 0; x < size; x++) pixels[y * size + x] = new Color(value * 0.94f, value * 0.98f, value * 1.04f);
+                }
+                cube.SetPixels(pixels, (CubemapFace)face);
+            }
+            cube.Apply(true);
+            if (isNew) AssetDatabase.CreateAsset(cube, path);
+            else EditorUtility.SetDirty(cube);
+            return cube;
+        }
+
+        private static GameObject Place(GameObject prefab, Transform parent, Vector3 position, float yaw)
         {
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             if (parent != null) instance.transform.SetParent(parent, false);
-            // HUD это Canvas: его Transform ведёт сам Unity.
-            if (instance.GetComponent<Canvas>() == null) instance.transform.position = position;
+            instance.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
             return instance;
         }
 
-        private static void PlaceStand(GameObject prefab, Transform world, Vector3 position, ModifierData data,
-            System.Action<Transform> addModel)
+        private static void PlaceStand(GameObject prefab, Transform world, Vector3 position, Kit kit,
+            ModifierData data, string part, Vector3 offset)
         {
-            GameObject instance = Place(prefab, world, position);
+            GameObject instance = Place(prefab, world, position, 0f);
             instance.name = "Stand_" + data.name;
             var pickup = instance.GetComponent<ModifierPickup>();
             pickup.data = data;
             PrefabUtility.RecordPrefabInstancePropertyModifications(pickup);
-            addModel(instance.transform.Find("Item"));
+            Prop(part, instance.transform.Find("Item"), kit).transform.localPosition += offset;
         }
 
         // ---------- HUD ----------

@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace DrownedTalcum
 {
-    /// <summary>Мишень: падает, через пару секунд встаёт.</summary>
+    /// <summary>Мишень: падает назад от стрелка (лицом стоит к нему), через пару секунд встаёт.</summary>
     public class TargetDummy : MonoBehaviour, IDamageable
     {
         public Transform pivot;
@@ -27,7 +27,7 @@ namespace DrownedTalcum
         private void Update()
         {
             if (health <= 0f && Time.time >= standAt) health = maxHealth;
-            Quaternion target = Quaternion.Euler(health > 0f ? 0f : 86f, 0f, 0f);
+            Quaternion target = Quaternion.Euler(health > 0f ? 0f : -86f, 0f, 0f);
             pivot.localRotation = Quaternion.Slerp(pivot.localRotation, target,
                 1f - Mathf.Exp(-fallSharpness * Time.deltaTime));
         }

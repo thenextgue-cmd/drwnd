@@ -14,6 +14,7 @@ namespace DrownedTalcum
         public GameObject muzzleFlash;
         public AudioSource audioSource;
         public Material impactMaterial;
+        public Material sparkMaterial;
 
         private const float FlashTime = 0.04f;
 
@@ -49,7 +50,7 @@ namespace DrownedTalcum
             Reserve = Data.startReserve;
             shotClip = ProceduralAudio.Shot();
             clickClip = ProceduralAudio.Click();
-            marks = new ImpactMarks(impactMaterial, 32);
+            marks = new ImpactMarks(impactMaterial, sparkMaterial, 32);
             muzzleFlash.SetActive(false);
         }
 

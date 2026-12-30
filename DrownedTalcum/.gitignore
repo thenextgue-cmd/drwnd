@@ -22,3 +22,8 @@
 *.opendb
 sysinfo.txt
 crashlytics-build.properties
+
+# Чужие модели, которые нельзя выкладывать в публичный репозиторий
+/Assets/_Talc/Local/*
+!/Assets/_Talc/Local/README.md
+!/Assets/_Talc/Local/README.md.meta

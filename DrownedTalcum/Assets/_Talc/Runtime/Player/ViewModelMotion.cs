@@ -3,8 +3,9 @@ using UnityEngine;
 namespace DrownedTalcum
 {
     /// <summary>
-    /// Живость рук: отставание за взглядом, шаг, прицеливание, отдача, отвод у стены.
-    /// Висит на держателе под камерой. Модель рук внутри можно менять, скрипт её не знает.
+    /// Держатель рук под камерой: прицеливание, шаг, отдача, отвод у стены.
+    /// Качание за мышью делает MotionController (пакет Dynamic_Fps) на дочернем объекте,
+    /// здесь только сила качания: при прицеливании и в меню она меньше.
     /// </summary>
     public class ViewModelMotion : MonoBehaviour
     {
@@ -13,19 +14,18 @@ namespace DrownedTalcum
         public PlayerMotor motor;
         public Weapon weapon;
         public Camera viewCamera;
+        [Tooltip("Процедурная анимация рук из Dynamic_Fps.")]
+        public MotionController sway;
 
         [Header("Положение")]
-        public Vector3 hipPosition = new Vector3(0.13f, -0.135f, 0.37f);
+        public Vector3 hipPosition = new Vector3(0.13f, -0.135f, 0.33f);
         [Tooltip("Насколько далеко от глаз целик при прицеливании.")]
-        public float aimEyeDistance = 0.32f;
+        public float aimEyeDistance = 0.28f;
         public float aimSharpness = 14f;
 
-        [Header("Отставание за взглядом")]
-        public float swayAngle = 0.025f;
-        public float swayMaxAngle = 6f;
-        public float swayShift = 0.00012f;
-        public float swayMaxShift = 0.025f;
-        public float swaySharpness = 9f;
+        [Header("Качание")]
+        [Tooltip("Множитель к настройкам MotionController.")]
+        public float swayScale = 1f;
 
         [Header("Шаг")]
         public float bobAmount = 0.008f;
@@ -44,12 +44,13 @@ namespace DrownedTalcum
         public float wallRetract = 0.22f;
 
         [Header("Угол обзора")]
-        public float baseFov = 70f;
-        public float aimFov = 52f;
-        public float sprintFov = 76f;
+        public float baseFov = 65f;
+        public float aimFov = 48f;
+        public float sprintFov = 71f;
 
-        private Vector2 swayAngles;
-        private Vector2 swayOffset;
+        private Vector3 swayRotation;
+        private Vector2 swayMove;
+        private Vector3 sightOffset;
         private float bobPhase;
         private float bobWeight;
         private float sprintBlend;
@@ -58,6 +59,14 @@ namespace DrownedTalcum
 
         /// <summary>0 = от бедра, 1 = прицел у глаза.</summary>
         public float AimBlend { get; private set; }
+
+        private void Awake()
+        {
+            swayRotation = new Vector3(sway.rotationAmountX, sway.rotationAmountY, sway.rotationAmountZ);
+            swayMove = new Vector2(sway.moveAmountX, sway.moveAmountY);
+            // Берём точку прицела до начала качания, поэтому смена модели ничего не ломает.
+            sightOffset = transform.InverseTransformPoint(weapon.sightPoint.position);
+        }
 
         private void OnEnable() => weapon.Fired += OnFired;
         private void OnDisable() => weapon.Fired -= OnFired;
@@ -72,44 +81,34 @@ namespace DrownedTalcum
             kick = Mathf.Lerp(kick, 0f, Damp(kickRecovery));
             float steady = Mathf.Lerp(1f, 0.2f, AimBlend);
 
-            UpdateSway(steady);
+            ApplySway(input.Blocked ? 0f : steady * swayScale);
             Vector3 bob = UpdateBob(steady);
             UpdateWall();
 
             Vector3 position = Vector3.Lerp(hipPosition, GetAimPosition(), AimBlend);
             position += sprintOffset * sprintBlend + bob;
-            position += new Vector3(swayOffset.x, swayOffset.y, 0f);
             position.z -= kick * kickBack * Mathf.Lerp(1f, 0.6f, AimBlend) + wall * wallRetract;
 
             Vector3 angles = sprintAngles * sprintBlend;
-            angles.x += swayAngles.y - kick * kickAngle * Mathf.Lerp(1f, 0.25f, AimBlend) + wall * 25f;
-            angles.y += swayAngles.x;
-            angles.z += swayAngles.x * 0.6f;
+            angles.x += -kick * kickAngle * Mathf.Lerp(1f, 0.25f, AimBlend) + wall * 25f;
 
             transform.localPosition = position;
             transform.localRotation = Quaternion.Euler(angles);
             UpdateFov();
         }
 
-        /// <summary>Считается от точки прицела на оружии, поэтому переживёт смену модели.</summary>
         private Vector3 GetAimPosition()
         {
-            Vector3 sight = transform.InverseTransformPoint(weapon.sightPoint.position);
-            return new Vector3(-sight.x, -sight.y, aimEyeDistance - sight.z);
+            return new Vector3(-sightOffset.x, -sightOffset.y, aimEyeDistance - sightOffset.z);
         }
 
-        private void UpdateSway(float steady)
+        private void ApplySway(float strength)
         {
-            Vector2 rate = motor.LookRate;
-            Vector2 angleTarget = new Vector2(
-                Mathf.Clamp(-rate.x * swayAngle, -swayMaxAngle, swayMaxAngle),
-                Mathf.Clamp(rate.y * swayAngle, -swayMaxAngle, swayMaxAngle)) * steady;
-            Vector2 shiftTarget = new Vector2(
-                Mathf.Clamp(-rate.x * swayShift, -swayMaxShift, swayMaxShift),
-                Mathf.Clamp(-rate.y * swayShift, -swayMaxShift, swayMaxShift)) * steady;
-            float t = Damp(swaySharpness);
-            swayAngles = Vector2.Lerp(swayAngles, angleTarget, t);
-            swayOffset = Vector2.Lerp(swayOffset, shiftTarget, t);
+            sway.rotationAmountX = swayRotation.x * strength;
+            sway.rotationAmountY = swayRotation.y * strength;
+            sway.rotationAmountZ = swayRotation.z * strength;
+            sway.moveAmountX = swayMove.x * strength;
+            sway.moveAmountY = swayMove.y * strength;
         }
 
         private Vector3 UpdateBob(float steady)
