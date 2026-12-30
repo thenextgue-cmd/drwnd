@@ -21,6 +21,7 @@ namespace DrownedTalcum
         private AudioClip shotClip;
         private AudioClip clickClip;
         private ImpactMarks marks;
+        private BulletTracers tracers;
         private float nextShotTime;
         private float reloadStart;
         private float flashUntil;
@@ -30,6 +31,10 @@ namespace DrownedTalcum
         public int Ammo { get; private set; }
         public int Reserve { get; private set; }
         public bool IsReloading { get; private set; }
+        /// <summary>Убран клавишей Q.</summary>
+        public bool IsHolstered { get; private set; }
+        /// <summary>Руки опущены: убран, лезем или перелезаем.</summary>
+        public bool IsLowered => IsHolstered || player.traversal.HandsBusy;
         public float ReloadProgress => IsReloading
             ? Mathf.Clamp01((Time.time - reloadStart) / Mathf.Max(0.01f, Get(StatId.ReloadTime)))
             : 0f;
@@ -51,6 +56,7 @@ namespace DrownedTalcum
             shotClip = ProceduralAudio.Shot();
             clickClip = ProceduralAudio.Click();
             marks = new ImpactMarks(impactMaterial, sparkMaterial, 32);
+            tracers = new BulletTracers(sparkMaterial, 6);
             muzzleFlash.SetActive(false);
         }
 
@@ -65,6 +71,7 @@ namespace DrownedTalcum
         private void OnDestroy()
         {
             marks.Dispose();
+            tracers.Dispose();
             Destroy(Data);
             Destroy(shotClip);
             Destroy(clickClip);
@@ -111,7 +118,12 @@ namespace DrownedTalcum
 
         private void Update()
         {
+            marks.Tick();
+            tracers.Tick(Time.deltaTime);
             if (muzzleFlash.activeSelf && Time.time >= flashUntil) muzzleFlash.SetActive(false);
+
+            if (player.input.HolsterPressed && !player.melee.IsStriking) IsHolstered = !IsHolstered;
+            if (IsLowered) IsReloading = false;
 
             if (IsReloading)
             {
@@ -119,6 +131,7 @@ namespace DrownedTalcum
                 return;
             }
 
+            if (IsLowered || player.melee.IsStriking) return;
             if (player.input.ReloadPressed) TryStartReload();
             else if (Data.automatic ? player.input.FireHeld : player.input.FirePressed) TryFire();
         }
@@ -126,6 +139,7 @@ namespace DrownedTalcum
         private void TryFire()
         {
             if (Time.time < nextShotTime || player.motor.IsSprinting) return;
+            if (Data.fireOnlyWhenAiming && !player.input.AimHeld) return;
             if (Ammo <= 0)
             {
                 nextShotTime = Time.time + 0.25f;
@@ -154,8 +168,11 @@ namespace DrownedTalcum
             Vector2 offset = UnityEngine.Random.insideUnitCircle * CurrentSpread;
             Vector3 direction = view.rotation * Quaternion.Euler(-offset.y, offset.x, 0f) * Vector3.forward;
 
-            if (!Physics.Raycast(view.position, direction, out RaycastHit hit, Get(StatId.Range),
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
+            float range = Get(StatId.Range);
+            bool landed = Physics.Raycast(view.position, direction, out RaycastHit hit, range,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            tracers.Fire(muzzleFlash.transform.position, landed ? hit.point : view.position + direction * range);
+            if (!landed) return;
 
             marks.Place(hit);
             IDamageable target = hit.collider.GetComponentInParent<IDamageable>();
@@ -164,7 +181,9 @@ namespace DrownedTalcum
             bool head = hit.collider.TryGetComponent(out HeadHitbox _);
             float damage = Get(StatId.Damage) * (head ? Data.headMultiplier : 1f);
             HitResult result = target.TakeDamage(damage, hit.point, direction);
-            if (result != HitResult.None) HitLanded?.Invoke(result, head);
+            if (result == HitResult.None) return;
+            player.shake.Kick(head ? 0.6f : 0.35f);
+            HitLanded?.Invoke(result, head);
         }
 
         private void TryStartReload()

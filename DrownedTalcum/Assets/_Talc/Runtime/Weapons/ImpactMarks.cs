@@ -6,9 +6,12 @@ namespace DrownedTalcum
     public class ImpactMarks
     {
         private const int SparksPerHit = 9;
+        /// <summary>Как LifeSpan у декали в блюпринте.</summary>
+        private const float LifeTime = 10f;
 
         private readonly GameObject root;
         private readonly Transform[] marks;
+        private readonly float[] hideAt;
         private readonly ParticleSystem sparks;
         private int next;
 
@@ -16,6 +19,7 @@ namespace DrownedTalcum
         {
             root = new GameObject("ImpactMarks");
             marks = new Transform[count];
+            hideAt = new float[count];
             for (int i = 0; i < count; i++)
             {
                 GameObject mark = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -33,6 +37,7 @@ namespace DrownedTalcum
         public void Place(RaycastHit hit)
         {
             Transform mark = marks[next];
+            hideAt[next] = Time.time + LifeTime;
             next = (next + 1) % marks.Length;
             // Отверстие могло исчезнуть вместе с предметом, на котором висело.
             if (mark == null) return;
@@ -46,6 +51,13 @@ namespace DrownedTalcum
 
             sparks.transform.SetPositionAndRotation(hit.point + hit.normal * 0.02f, Quaternion.LookRotation(hit.normal));
             sparks.Emit(SparksPerHit);
+        }
+
+        public void Tick()
+        {
+            for (int i = 0; i < marks.Length; i++)
+                if (marks[i] != null && marks[i].gameObject.activeSelf && Time.time >= hideAt[i])
+                    marks[i].gameObject.SetActive(false);
         }
 
         public void Dispose()

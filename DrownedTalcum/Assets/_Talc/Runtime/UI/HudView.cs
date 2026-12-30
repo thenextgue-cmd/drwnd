@@ -32,6 +32,7 @@ namespace DrownedTalcum
         public UnityEngine.UI.Graphic[] hitMarkerLines = new UnityEngine.UI.Graphic[0];
         public UnityEngine.UI.Text promptText;
         public UnityEngine.UI.Graphic damageOverlay;
+        public RectTransform lockMarker;
 
         public Color hitColor = Color.white;
         public Color killColor = new Color(0.9f, 0.2f, 0.15f);
@@ -53,6 +54,7 @@ namespace DrownedTalcum
             }
             player.weapon.HitLanded += OnHit;
             player.vitals.Damaged += OnDamaged;
+            player.melee.HitLanded += OnMeleeHit;
         }
 
         private void OnDisable()
@@ -60,6 +62,7 @@ namespace DrownedTalcum
             if (player == null) return;
             player.weapon.HitLanded -= OnHit;
             player.vitals.Damaged -= OnDamaged;
+            player.melee.HitLanded -= OnMeleeHit;
         }
 
         private void OnHit(HitResult result, bool head)
@@ -69,6 +72,8 @@ namespace DrownedTalcum
             Color color = result == HitResult.Kill ? killColor : hitColor;
             foreach (UnityEngine.UI.Graphic line in hitMarkerLines) line.color = color;
         }
+
+        private void OnMeleeHit(HitResult result) => OnHit(result, false);
 
         private void OnDamaged() => damageFlash = 0.35f;
 
@@ -102,7 +107,7 @@ namespace DrownedTalcum
         private void UpdateWeapon()
         {
             Weapon w = player.weapon;
-            SetText(ammoText, w.IsReloading ? "..." : w.Ammo + " / " + w.Reserve);
+            SetText(ammoText, w.IsHolstered ? "" : w.IsReloading ? "..." : w.Ammo + " / " + w.Reserve);
             SetText(weaponText, w.Data.title);
 
             builder.Clear();
@@ -129,10 +134,21 @@ namespace DrownedTalcum
             float gap = Mathf.Max(4f, pixels / canvas.scaleFactor);
             for (int i = 0; i < crosshair.Length; i++) crosshair[i].anchoredPosition = Directions[i] * gap;
 
-            bool hidden = player.motor.IsSprinting || player.weapon.IsReloading;
+            bool hidden = player.motor.IsSprinting || player.weapon.IsReloading || player.weapon.IsLowered;
             crosshairGroup.alpha = hidden ? 0f : 1f - player.viewModel.AimBlend;
             hitMarker.alpha = Mathf.MoveTowards(hitMarker.alpha, 0f, Time.deltaTime * 5f);
-            SetText(promptText, player.interactor.Prompt);
+            SetText(promptText, player.interactor.HasTarget ? player.interactor.Prompt : player.traversal.Hint);
+            UpdateLockMarker();
+        }
+
+        private void UpdateLockMarker()
+        {
+            bool visible = player.targetLock.IsLocked;
+            Vector3 screen = visible ? player.viewCamera.WorldToScreenPoint(player.targetLock.Point) : Vector3.back;
+            visible &= screen.z > 0f;
+            if (lockMarker.gameObject.activeSelf != visible) lockMarker.gameObject.SetActive(visible);
+            // Canvas в режиме Overlay: мировая позиция элемента равна пикселям экрана.
+            if (visible) lockMarker.position = new Vector3(screen.x, screen.y, 0f);
         }
 
         private static void SetFill(RectTransform fill, float value)

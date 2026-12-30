@@ -13,6 +13,14 @@ namespace DrownedTalcum
         public Camera viewCamera;
         public ViewModelMotion viewModel;
         public Weapon weapon;
+        public PlayerTraversal traversal;
+        public PlayerMelee melee;
+        public PlayerTargetLock targetLock;
+        public CameraShake shake;
+        public LocomotionState locomotion;
+
+        [Tooltip("Ниже этой высоты игрок возрождается: выпал из уровня.")]
+        public float killHeight = -20f;
 
         private Vector3 spawnPosition;
         private float spawnYaw;
@@ -26,6 +34,11 @@ namespace DrownedTalcum
         private void OnEnable() => vitals.Died += Respawn;
         private void OnDisable() => vitals.Died -= Respawn;
 
+        private void Update()
+        {
+            if (transform.position.y < killHeight) Respawn();
+        }
+
         /// <summary>Деталь уходит на оружие, эффект на игрока.</summary>
         public ModifierStack StackFor(ModifierData data)
         {
@@ -34,6 +47,7 @@ namespace DrownedTalcum
 
         private void Respawn()
         {
+            traversal.Cancel();
             modifiers.Clear();
             vitals.ResetVitals();
             motor.Teleport(spawnPosition, spawnYaw);

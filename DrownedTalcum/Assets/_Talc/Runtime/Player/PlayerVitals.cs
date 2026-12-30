@@ -34,6 +34,8 @@ namespace DrownedTalcum
         public float Heat { get; private set; }
         public float Dose { get; private set; }
         public float AwakeDose => CalculateAwakeDose(Dose, Heat, maxHeat);
+        public bool IsAlive => Health > 0f;
+        public Vector3 LockPoint => transform.position + Vector3.up * 1.2f;
         public bool IsWarm => heatZones.Count > 0;
         public bool IsOverdosed => AwakeDose > talcLimit;
         public bool IsFreezing => Heat <= 0f;

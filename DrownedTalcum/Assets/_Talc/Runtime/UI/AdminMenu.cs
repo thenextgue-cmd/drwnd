@@ -51,6 +51,9 @@ namespace DrownedTalcum
             if (player.input.AdminPressed) SetOpen(!panel.activeSelf);
         }
 
+        // Из Punch System: проверочное замедление времени (клавиши 5 и 6 в блюпринте).
+        private void OnDestroy() => Time.timeScale = 1f;
+
         private void SetOpen(bool open)
         {
             panel.SetActive(open);
@@ -75,6 +78,9 @@ namespace DrownedTalcum
             AddDial(column, "Бег, м/с", 2f, 12f, () => m.sprintSpeed, v => m.sprintSpeed = v);
             AddDial(column, "Разгон", 2f, 30f, () => m.acceleration, v => m.acceleration = v);
             AddDial(column, "Прыжок, м", 0.2f, 3f, () => m.jumpHeight, v => m.jumpHeight = v);
+            AddDial(column, "Подкат, м/с", 3f, 16f, () => player.traversal.slideStartSpeed, v => player.traversal.slideStartSpeed = v);
+            AddDial(column, "Перекат, м", 1f, 6f, () => player.traversal.rollDistance, v => player.traversal.rollDistance = v);
+            AddDial(column, "Лазанье, м/с", 0.5f, 5f, () => player.traversal.climbSpeed, v => player.traversal.climbSpeed = v);
             AddDial(column, "Мышь", 0.02f, 0.4f, () => m.sensitivity, v => m.sensitivity = v);
         }
 
@@ -111,6 +117,7 @@ namespace DrownedTalcum
             AddDial(column, "Качание", 0f, 3f, () => a.swayScale, v => a.swayScale = v);
             AddDial(column, "Шаг рук", 0f, 0.04f, () => a.bobAmount, v => a.bobAmount = v);
             AddDial(column, "Толчок назад", 0f, 0.15f, () => a.kickBack, v => a.kickBack = v);
+            AddDial(column, "Скорость времени", 0.1f, 1f, () => Time.timeScale, v => Time.timeScale = v);
             AddDial(column, "Угол обзора", 50f, 100f, () => a.baseFov, v => a.baseFov = v);
         }
 
@@ -133,7 +140,7 @@ namespace DrownedTalcum
             var rect = (RectTransform)panel.transform;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 0.5f);
             rect.anchoredPosition = new Vector2(30f, 0f);
-            rect.sizeDelta = new Vector2(1040f, 720f);
+            rect.sizeDelta = new Vector2(1040f, 760f);
 
             Transform left = Column("Left", 20f);
             Transform right = Column("Right", 530f);
@@ -156,7 +163,7 @@ namespace DrownedTalcum
             var rect = (RectTransform)column.transform;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
             rect.anchoredPosition = new Vector2(x, -16f);
-            rect.sizeDelta = new Vector2(490f, 620f);
+            rect.sizeDelta = new Vector2(490f, 660f);
             var layout = column.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
             layout.spacing = 4f;
             layout.childControlWidth = layout.childControlHeight = true;

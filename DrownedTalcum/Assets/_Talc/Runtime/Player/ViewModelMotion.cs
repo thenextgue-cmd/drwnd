@@ -34,6 +34,10 @@ namespace DrownedTalcum
         public Vector3 sprintOffset = new Vector3(-0.02f, -0.05f, -0.04f);
         public Vector3 sprintAngles = new Vector3(18f, -22f, 0f);
 
+        [Header("Руки опущены")]
+        public Vector3 loweredOffset = new Vector3(0f, -0.38f, -0.08f);
+        public float loweredAngle = 38f;
+
         [Header("Отдача")]
         public float kickBack = 0.035f;
         public float kickAngle = 7f;
@@ -56,6 +60,8 @@ namespace DrownedTalcum
         private float sprintBlend;
         private float kick;
         private float wall;
+        private float lowered;
+        private float fall;
 
         /// <summary>0 = от бедра, 1 = прицел у глаза.</summary>
         public float AimBlend { get; private set; }
@@ -75,7 +81,9 @@ namespace DrownedTalcum
 
         private void LateUpdate()
         {
-            bool aiming = input.AimHeld && !weapon.IsReloading;
+            lowered = Mathf.Lerp(lowered, weapon.IsLowered ? 1f : 0f, Damp(11f));
+            fall = Mathf.Lerp(fall, weapon.player.locomotion.IsFalling ? Mathf.Clamp(motor.Velocity.y, -9f, 5f) : 0f, Damp(8f));
+            bool aiming = input.AimHeld && !weapon.IsReloading && !weapon.IsLowered && !weapon.player.melee.IsStriking;
             AimBlend = Mathf.Lerp(AimBlend, aiming ? 1f : 0f, Damp(aimSharpness));
             sprintBlend = Mathf.Lerp(sprintBlend, motor.IsSprinting && !weapon.IsReloading ? 1f : 0f, Damp(9f));
             kick = Mathf.Lerp(kick, 0f, Damp(kickRecovery));
@@ -86,10 +94,12 @@ namespace DrownedTalcum
             UpdateWall();
 
             Vector3 position = Vector3.Lerp(hipPosition, GetAimPosition(), AimBlend);
-            position += sprintOffset * sprintBlend + bob;
+            position += sprintOffset * sprintBlend + loweredOffset * lowered + bob;
+            position.y -= fall * 0.006f * steady;
             position.z -= kick * kickBack * Mathf.Lerp(1f, 0.6f, AimBlend) + wall * wallRetract;
 
             Vector3 angles = sprintAngles * sprintBlend;
+            angles.x += loweredAngle * lowered + fall * 0.7f * steady;
             angles.x += -kick * kickAngle * Mathf.Lerp(1f, 0.25f, AimBlend) + wall * 25f;
 
             transform.localPosition = position;

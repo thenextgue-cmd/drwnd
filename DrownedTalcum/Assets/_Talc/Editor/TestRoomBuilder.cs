@@ -17,6 +17,9 @@ namespace DrownedTalcum.EditorTools
         private const string Home = "Assets/_Talc";
         private const string Root = Home + "/Generated";
         public const string ScenePath = Root + "/TalcTestRoom.unity";
+        /// <summary>Поднимать, когда меняется состав префабов: старая комната предложит пересборку.</summary>
+        private const string Version = "3";
+        private const string VersionPath = Root + "/version.txt";
         private const string ArmsModel = Home + "/Models/Arms.fbx";
         private const string PropsModel = Home + "/Models/Props.fbx";
         private const string PistolModel = Home + "/Local/X13.fbx";
@@ -51,7 +54,7 @@ namespace DrownedTalcum.EditorTools
                 return;
             }
             if (File.Exists(ScenePath) && !EditorUtility.DisplayDialog("Тальк",
-                    "Комната уже собрана. Пересборка перезапишет материалы, префабы и сцену в папке Generated. " +
+                    (IsOutdated ? "Комната собрана старой версией кода, её надо пересобрать. " : "Комната уже собрана. ") + "Пересборка перезапишет материалы, префабы и сцену в папке Generated. " +
                     "Числа оружия и модификаторов останутся твоими.", "Пересобрать", "Отмена")) return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
@@ -72,11 +75,15 @@ namespace DrownedTalcum.EditorTools
             BuildRoom(kit, player, hud, target, crate, boiler, stand);
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
+            File.WriteAllText(VersionPath, Version);
             Debug.Log("Тальк: комната собрана. Жми Play. F1 открывает админ-меню.");
             if (!File.Exists(PistolModel))
                 Debug.LogWarning("Тальк: нет " + PistolModel + ", поставлен запасной пистолет. " +
                                  "Положи туда X13.fbx и пересобери комнату.");
         }
+
+        public static bool IsOutdated =>
+            File.Exists(ScenePath) && (!File.Exists(VersionPath) || File.ReadAllText(VersionPath) != Version);
 
         [MenuItem("Тальк/Открыть тестовую комнату", priority = 1)]
         public static void Open()
@@ -378,10 +385,17 @@ namespace DrownedTalcum.EditorTools
             var vitals = root.AddComponent<PlayerVitals>();
             var interactor = root.AddComponent<PlayerInteractor>();
             var rig = root.AddComponent<PlayerRig>();
+            var traversal = root.AddComponent<PlayerTraversal>();
+            var melee = root.AddComponent<PlayerMelee>();
+            var targetLock = root.AddComponent<PlayerTargetLock>();
+            var locomotion = root.AddComponent<LocomotionState>();
             var admin = root.AddComponent<AdminMenu>();
 
             Transform head = Node("Head", root.transform, new Vector3(0f, 1.65f, 0f));
-            Transform cameraNode = Node("Camera", head);
+            Transform bobNode = Node("HeadBob", head);
+            var bob = bobNode.gameObject.AddComponent<HeadbobSystem>();
+            Transform cameraNode = Node("Camera", bobNode);
+            var shake = cameraNode.gameObject.AddComponent<CameraShake>();
             cameraNode.gameObject.tag = "MainCamera";
             var camera = cameraNode.gameObject.AddComponent<Camera>();
             camera.nearClipPlane = 0.02f;
@@ -416,6 +430,11 @@ namespace DrownedTalcum.EditorTools
             motor.head = head;
             interactor.player = rig;
             admin.player = rig;
+            traversal.player = rig;
+            melee.player = rig;
+            targetLock.player = rig;
+            locomotion.player = rig;
+            bob.motor = motor;
             view.input = input;
             view.motor = motor;
             view.weapon = weapon;
@@ -429,6 +448,11 @@ namespace DrownedTalcum.EditorTools
             rig.viewCamera = camera;
             rig.viewModel = view;
             rig.weapon = weapon;
+            rig.traversal = traversal;
+            rig.melee = melee;
+            rig.targetLock = targetLock;
+            rig.shake = shake;
+            rig.locomotion = locomotion;
             return root;
         }
 
@@ -531,7 +555,9 @@ namespace DrownedTalcum.EditorTools
             GameObject head = Prop("TargetHead", pivot, kit);
             FitBox(head);
             head.AddComponent<HeadHitbox>();
-            root.AddComponent<TargetDummy>().pivot = pivot;
+            var dummy = root.AddComponent<TargetDummy>();
+            dummy.pivot = pivot;
+            dummy.flash = root.AddComponent<HitFlash>();
             return root;
         }
 
@@ -605,6 +631,14 @@ namespace DrownedTalcum.EditorTools
             Box("WallRight", world, new Vector3(12f, 2f, 10f), new Vector3(0.4f, 4f, 40f), concrete, 4f);
             Box("WallBack", world, new Vector3(0f, 2f, -10f), new Vector3(24f, 4f, 0.4f), concrete, 4f);
             Box("WallFront", world, new Vector3(0f, 2f, 30f), new Vector3(24f, 4f, 0.4f), concrete, 4f);
+
+            foreach (string wall in new[] { "WallLeft", "WallRight", "WallBack", "WallFront" })
+                world.Find(wall).gameObject.AddComponent<NoClimb>();
+
+            // Лазанье и перелезание: блок 3 м, бортик 0.9 м, ящик 1.3 м.
+            Box("ClimbBlock", world, new Vector3(-8f, 1.5f, -4f), new Vector3(3f, 3f, 3f), concrete, 4f);
+            Box("VaultFence", world, new Vector3(3f, 0.45f, -4.5f), new Vector3(3f, 0.9f, 0.3f), concrete, 2f);
+            Box("VaultBox", world, new Vector3(-3.5f, 0.65f, -5f), new Vector3(1.6f, 1.3f, 1.6f), wood, 1.2f);
 
             // Проверка движения: шаг, прыжок, присед.
             Box("Step", world, new Vector3(7f, 0.15f, -3f), new Vector3(2f, 0.3f, 2f), concrete, 2f);
@@ -733,6 +767,22 @@ namespace DrownedTalcum.EditorTools
                 line.gameObject.AddComponent<UnityEngine.UI.Outline>().effectColor = new Color(0f, 0f, 0f, 0.6f);
                 view.crosshair[i] = line;
             }
+
+            // Метка захвата цели: ромб.
+            view.lockMarker = CenterGroup("LockMarker", canvas, center);
+            view.lockMarker.sizeDelta = new Vector2(22f, 22f);
+            view.lockMarker.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            for (int i = 0; i < 4; i++)
+            {
+                RectTransform edge = Panel("Edge" + i, view.lockMarker, new Color(1f, 0.35f, 0.2f));
+                bool horizontal = i < 2;
+                float end = i % 2;
+                edge.anchorMin = horizontal ? new Vector2(0f, end) : new Vector2(end, 0f);
+                edge.anchorMax = horizontal ? new Vector2(1f, end) : new Vector2(end, 1f);
+                edge.sizeDelta = new Vector2(2f, 2f);
+                edge.anchoredPosition = Vector2.zero;
+            }
+            view.lockMarker.gameObject.SetActive(false);
 
             RectTransform marker = CenterGroup("HitMarker", canvas, center);
             view.hitMarker = marker.gameObject.AddComponent<CanvasGroup>();

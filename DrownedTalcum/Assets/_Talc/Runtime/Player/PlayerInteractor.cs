@@ -15,6 +15,7 @@ namespace DrownedTalcum
         public float distance = 2.5f;
 
         public string Prompt { get; private set; } = "";
+        public bool HasTarget { get; private set; }
 
         private void Update()
         {
@@ -24,8 +25,10 @@ namespace DrownedTalcum
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 target = hit.collider.GetComponentInParent<IInteractable>();
 
-            if (target != null && player.input.InteractPressed) target.Interact(player);
-            Prompt = target != null ? "[E] " + target.GetPrompt(player) : "";
+            HasTarget = target != null;
+            bool busy = player.traversal.State != TraversalState.None;
+            if (HasTarget && !busy && player.input.InteractPressed) target.Interact(player);
+            Prompt = HasTarget && !busy ? "[E] " + target.GetPrompt(player) : "";
         }
     }
 }

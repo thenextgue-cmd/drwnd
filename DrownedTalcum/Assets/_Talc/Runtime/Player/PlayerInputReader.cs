@@ -8,6 +8,7 @@ namespace DrownedTalcum
     public class PlayerInputReader : MonoBehaviour
     {
         private InputAction move, look, jump, sprint, crouch, fire, aim, reload, interact, admin;
+        private InputAction melee, lockTarget, dodge, vault, holster;
 
         /// <summary>Ставит админ-меню, когда открыто.</summary>
         public bool Blocked { get; set; }
@@ -24,6 +25,13 @@ namespace DrownedTalcum
         public bool AimHeld => Active && aim.IsPressed();
         public bool ReloadPressed => Active && reload.WasPressedThisFrame();
         public bool InteractPressed => Active && interact.WasPressedThisFrame();
+        public bool MeleePressed => Active && melee.WasPressedThisFrame();
+        public bool LockHeld => Active && lockTarget.IsPressed();
+        public bool DodgePressed => Active && dodge.WasPressedThisFrame();
+        public bool DodgeHeld => Active && dodge.IsPressed();
+        public bool VaultPressed => Active && vault.WasPressedThisFrame();
+        public bool HolsterPressed => Active && holster.WasPressedThisFrame();
+        public bool CrouchPressed => Active && crouch.WasPressedThisFrame();
         public bool AdminPressed => admin.WasPressedThisFrame();
 
         private void Awake()
@@ -43,6 +51,11 @@ namespace DrownedTalcum
             reload = Button("Reload", "<Keyboard>/r");
             interact = Button("Interact", "<Keyboard>/e");
             admin = Button("Admin", "<Keyboard>/f1");
+            melee = Button("Melee", "<Keyboard>/v");
+            lockTarget = Button("LockTarget", "<Mouse>/middleButton");
+            dodge = Button("Dodge", "<Keyboard>/leftAlt");
+            vault = Button("Vault", "<Keyboard>/f");
+            holster = Button("Holster", "<Keyboard>/q");
         }
 
         private static InputAction Button(string name, string binding)
@@ -50,7 +63,11 @@ namespace DrownedTalcum
             return new InputAction(name, InputActionType.Button, binding);
         }
 
-        private InputAction[] All => new[] { move, look, jump, sprint, crouch, fire, aim, reload, interact, admin };
+        private InputAction[] All => new[]
+        {
+            move, look, jump, sprint, crouch, fire, aim, reload, interact, admin,
+            melee, lockTarget, dodge, vault, holster
+        };
 
         private void OnEnable()
         {

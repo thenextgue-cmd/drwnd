@@ -8,6 +8,8 @@ namespace DrownedTalcum
     {
         public string title = "Пистолет";
         public bool automatic;
+        [Tooltip("Как в блюпринте автора: стрелять можно только с зажатым прицелом.")]
+        public bool fireOnlyWhenAiming;
         public float damage = 25f;
         public float headMultiplier = 2f;
         [Tooltip("Выстрелов в минуту.")] public float fireRate = 380f;
