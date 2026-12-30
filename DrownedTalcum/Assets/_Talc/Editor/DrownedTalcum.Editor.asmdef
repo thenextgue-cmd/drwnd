@@ -1,0 +1,7 @@
+{
+    "name": "DrownedTalcum.Editor",
+    "rootNamespace": "DrownedTalcum.EditorTools",
+    "references": ["DrownedTalcum.Runtime", "UnityEngine.UI"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": true
+}

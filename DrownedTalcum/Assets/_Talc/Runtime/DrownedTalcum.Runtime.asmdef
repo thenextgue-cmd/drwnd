@@ -1,0 +1,6 @@
+{
+    "name": "DrownedTalcum.Runtime",
+    "rootNamespace": "DrownedTalcum",
+    "references": ["Unity.InputSystem", "UnityEngine.UI"],
+    "autoReferenced": true
+}
