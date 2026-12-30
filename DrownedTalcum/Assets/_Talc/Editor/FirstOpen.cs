@@ -12,7 +12,7 @@ namespace DrownedTalcum.EditorTools
     [InitializeOnLoad]
     public static class FirstOpen
     {
-        private const string TriedKey = "DrownedTalcum.FirstOpen.Tried";
+        private const string TriedKey = "DrownedTalcum.FirstOpen.Tried." + TestRoomBuilder.Version;
 
         static FirstOpen()
         {

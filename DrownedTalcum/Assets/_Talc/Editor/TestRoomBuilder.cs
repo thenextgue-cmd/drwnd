@@ -18,7 +18,7 @@ namespace DrownedTalcum.EditorTools
         private const string Root = Home + "/Generated";
         public const string ScenePath = Root + "/TalcTestRoom.unity";
         /// <summary>Поднимать, когда меняется состав префабов: старая комната предложит пересборку.</summary>
-        private const string Version = "3";
+        public const string Version = "4";
         private const string VersionPath = Root + "/version.txt";
         private const string ArmsModel = Home + "/Models/Arms.fbx";
         private const string PropsModel = Home + "/Models/Props.fbx";
@@ -172,7 +172,10 @@ namespace DrownedTalcum.EditorTools
         private static Texture2D Tex(string name)
         {
             string path = Home + "/Textures/" + name + ".png";
-            return File.Exists(path) ? AssetDatabase.LoadAssetAtPath<Texture2D>(path) : null;
+            if (!File.Exists(path)) return null;
+            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (texture == null) Debug.LogError("Тальк: " + path + " импортирована не как 2D-текстура. Правый клик по ней, Reimport.");
+            return texture;
         }
 
         private static Material Asset(string name, string shaderName)
@@ -278,9 +281,9 @@ namespace DrownedTalcum.EditorTools
         private static Material Match(Material imported, Kit kit)
         {
             string name = imported != null ? imported.name : "";
-            if (kit.materials.TryGetValue(name, out Material exact)) return exact;
-            foreach (KeyValuePair<string, Material> pair in kit.materials)
-                if (name.StartsWith(pair.Key)) return pair.Value;
+            // Unity может назвать материал «Файл-Материал», а Blender дописать «.001».
+            string key = name.Substring(name.LastIndexOf('-') + 1).Split('.')[0];
+            if (kit.materials.TryGetValue(key, out Material exact)) return exact;
             Debug.LogWarning("Тальк: неизвестный материал в модели: " + name);
             return kit.materials["Steel"];
         }
